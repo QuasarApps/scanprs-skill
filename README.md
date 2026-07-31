@@ -10,12 +10,36 @@ that impossible to miss.
 
 ## Install
 
+### With the `/plugin` command
+
+In the Claude Code CLI or desktop app:
+
 ```
 /plugin marketplace add QuasarApps/scanprs-skill
 /plugin install scanprs@scanprs-skill
 ```
 
-Then run `/scanprs` in any session. Updates arrive when the marketplace
+### Without it
+
+Some environments — Claude Code on the web, for instance — do not offer the
+`/plugin` command. Declare the same thing in settings instead:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "scanprs-skill": {
+      "source": { "source": "github", "repo": "QuasarApps/scanprs-skill" }
+    }
+  },
+  "enabledPlugins": { "scanprs@scanprs-skill": true }
+}
+```
+
+Put that in `~/.claude/settings.json` to cover every project on your machine, or
+commit it to a repo's `.claude/settings.json` to cover everyone working in that
+repo — including cloud sessions, since the file arrives with the clone.
+
+Either way, run `/scanprs` afterward. Updates arrive when the marketplace
 refreshes, so you do not reinstall to get changes.
 
 ## What it does
