@@ -50,9 +50,28 @@ This skill is org-agnostic and must never assume one. Resolve it in this order:
 3. **Ask.** If neither works, ask which org or user to sweep rather than
    guessing.
 
-Then **state which org you swept** in the report. A scan that silently answers
-a question about the wrong org is the worst outcome here, because the result
-looks perfectly valid.
+**Canonicalize the owner before discovering repos.** The owner segment in a
+remote URL is not necessarily the name GitHub indexes under. Hyphenation and
+case vary, and renamed orgs keep working through redirects — so `Quasar-Apps`
+clones perfectly while resolving to `QuasarApps`. Cloning follows the redirect;
+repo listing does not, and returns nothing.
+
+Resolve it once, up front:
+
+```
+gh api /users/<owner> --jq .login      # works for orgs and personal accounts
+```
+
+Without the CLI, the tell is a discovery result that contradicts where you are:
+zero or one repo returned while you are sitting inside a repository owned by
+that same owner. Treat that as a redirect until proven otherwise rather than
+reporting an empty org — and if the canonical name differs from what you
+started with, say so in the report, since the reader may not know their remote
+disagrees with GitHub.
+
+Then **state which org you swept**. A scan that silently answers a question
+about the wrong org is the worst outcome here, because the result looks
+perfectly valid.
 
 The same applies to a personal account rather than an org — nothing below cares
 about the distinction, so treat "owner" as either.

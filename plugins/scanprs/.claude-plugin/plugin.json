@@ -1,7 +1,7 @@
 {
   "name": "scanprs",
   "description": "Sweep every repo in a GitHub org for open pull requests and flag the ones with no review, or only a stale one. Read-only.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": {
     "name": "QuasarApps",
     "url": "https://github.com/QuasarApps"
