@@ -1,0 +1,15 @@
+{
+  "name": "scanprs-skill",
+  "owner": {
+    "name": "QuasarApps",
+    "url": "https://github.com/QuasarApps"
+  },
+  "plugins": [
+    {
+      "name": "scanprs",
+      "source": "./plugins/scanprs",
+      "description": "Sweep every repo in a GitHub org for open pull requests and flag the ones with no review, or only a stale one.",
+      "version": "1.0.0"
+    }
+  ]
+}

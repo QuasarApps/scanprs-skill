@@ -1,0 +1,19 @@
+{
+  "name": "scanprs",
+  "description": "Sweep every repo in a GitHub org for open pull requests and flag the ones with no review, or only a stale one. Read-only.",
+  "version": "1.0.0",
+  "author": {
+    "name": "QuasarApps",
+    "url": "https://github.com/QuasarApps"
+  },
+  "homepage": "https://github.com/QuasarApps/scanprs-skill",
+  "repository": "https://github.com/QuasarApps/scanprs-skill",
+  "license": "MIT",
+  "keywords": [
+    "pull-requests",
+    "code-review",
+    "github",
+    "copilot",
+    "monitoring"
+  ]
+}
