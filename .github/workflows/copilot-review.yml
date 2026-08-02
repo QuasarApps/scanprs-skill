@@ -27,4 +27,8 @@ permissions: {}
 jobs:
   request:
     uses: QuasarApps/.github/.github/workflows/copilot-review.yml@main
-    secrets: inherit
+    # Named rather than `inherit`: inherit hands the called workflow every
+    # secret this repo has, which is more than it needs and more than would
+    # be obvious to whoever reads this file next.
+    secrets:
+      COPILOT_REVIEW_PAT: ${{ secrets.COPILOT_REVIEW_PAT }}
