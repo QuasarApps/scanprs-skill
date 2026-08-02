@@ -11,10 +11,23 @@
 # Deliberately NOT triggered on `synchronize`: each Copilot review costs 13
 # premium requests, so re-reviews after new pushes stay a judgement call
 # rather than firing on every commit. Close + reopen a PR to re-request.
+#
+# `pull_request_target`, not `pull_request`: the former runs the workflow
+# definition from the BASE branch. Under `pull_request` the definition comes
+# from the PR head, so anyone with push access could edit this file on a
+# branch, open a PR, and exfiltrate COPILOT_REVIEW_PAT — a token belonging
+# to an org owner. The `if:` gate is no defense there, since the attacker
+# controls the file being executed. `pull_request_target` is only safe
+# because this job never checks out or executes PR code; it makes one API
+# call and nothing else. Do not add actions/checkout here.
+#
+# Two consequences of that choice: the workflow must be merged to the base
+# branch before it does anything, and its runs are associated with the base
+# commit, so they do not appear in the PR's own checks list.
 name: Request Copilot review
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, ready_for_review]
 
 permissions: {}
@@ -47,6 +60,8 @@ jobs:
           echo "Requesting Copilot review on ${REPO}#${PR} as the PAT owner."
 
           err_file="$(mktemp)"
+          trap 'rm -f "${err_file}"' EXIT
+
           if gh api --silent --method POST \
                -H "Accept: application/vnd.github+json" \
                "/repos/${REPO}/pulls/${PR}/requested_reviewers" \
@@ -56,7 +71,7 @@ jobs:
           fi
 
           err="$(cat "${err_file}")"
-          echo "${err}"
+          printf '%s\n' "${err}"
 
           # Distinguish credential failures from identifier failures. Cascading
           # blindly would report "wrong reviewer name" when the real cause is an
