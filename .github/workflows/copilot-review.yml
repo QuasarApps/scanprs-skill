@@ -1,29 +1,21 @@
-# Requests a GitHub Copilot code review on PRs raised by the agent account,
-# authenticating as Quasar-Apps via the COPILOT_REVIEW_PAT secret so the
-# request — and the premium requests it consumes — are attributed to that
-# account's Copilot subscription.
-#
-# Why this exists: GitHub's "Automatically request Copilot code review"
-# ruleset only fires when the PR *author* has Copilot access and quota.
-# The agent account has neither, so its PRs are never auto-reviewed. This
-# workflow supplies the requester identity the ruleset cannot.
-#
-# Deliberately NOT triggered on `synchronize`: each Copilot review costs 13
-# premium requests, so re-reviews after new pushes stay a judgement call
-# rather than firing on every commit. Close + reopen a PR to re-request.
+# Requests a Copilot code review on agent-authored PRs, as an account that
+# actually holds a Copilot subscription. The logic lives in QuasarApps/.github
+# so a fix lands once rather than in every repo; this file only supplies the
+# trigger and the secret.
 #
 # `pull_request_target`, not `pull_request`: the former runs the workflow
 # definition from the BASE branch. Under `pull_request` the definition comes
 # from the PR head, so anyone with push access could edit this file on a
-# branch, open a PR, and exfiltrate COPILOT_REVIEW_PAT — a token belonging
-# to an org owner. The `if:` gate is no defense there, since the attacker
-# controls the file being executed. `pull_request_target` is only safe
-# because this job never checks out or executes PR code; it makes one API
-# call and nothing else. Do not add actions/checkout here.
+# branch, open a PR, and exfiltrate COPILOT_REVIEW_PAT — a token belonging to
+# an org owner. That trigger is only safe because the called workflow never
+# checks out or executes PR code. Do not add steps here that do.
 #
-# Two consequences of that choice: the workflow must be merged to the base
-# branch before it does anything, and its runs are associated with the base
-# commit, so they do not appear in the PR's own checks list.
+# Not triggered on `synchronize`: each Copilot review costs 13 premium
+# requests, so re-reviews after new pushes stay a judgement call. Close and
+# reopen a PR to re-request.
+#
+# Runs attach to the base commit, so they do not appear in the PR's own checks
+# list — confirm via the Actions tab, not the PR.
 name: Request Copilot review
 
 on:
@@ -33,64 +25,10 @@ on:
 permissions: {}
 
 jobs:
-  request-copilot-review:
-    name: Request review as Quasar-Apps
-    # Gate on the immutable numeric account id, not the login: logins are
-    # mutable, and a rename would switch this mechanism off org-wide with no
-    # signal (a skipped job looks identical to a correctly-skipped human PR).
-    # 310710081 == Quasar-Apps-Agent. If PR authorship ever moves to a GitHub
-    # App, those PRs are authored as `<app>[bot]` with a different id — this
-    # number must be updated or the workflow silently stops running.
-    if: github.event.pull_request.user.id == 310710081 && !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    steps:
-      - name: Request Copilot code review
-        env:
-          GH_TOKEN: ${{ secrets.COPILOT_REVIEW_PAT }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          set -uo pipefail
-
-          if [ -z "${GH_TOKEN}" ]; then
-            echo "::error::COPILOT_REVIEW_PAT is not set. Add a fine-grained PAT owned by Quasar-Apps with Resource owner = QuasarApps (the org), permission Pull requests: read/write, and repository access that includes this repo."
-            exit 1
-          fi
-
-          echo "Requesting Copilot review on ${REPO}#${PR} as the PAT owner."
-
-          err_file="$(mktemp)"
-          trap 'rm -f "${err_file}"' EXIT
-
-          if gh api --silent --method POST \
-               -H "Accept: application/vnd.github+json" \
-               "/repos/${REPO}/pulls/${PR}/requested_reviewers" \
-               -f 'reviewers[]=copilot-pull-request-reviewer[bot]' 2>"${err_file}"; then
-            echo "Copilot review requested."
-            exit 0
-          fi
-
-          err="$(cat "${err_file}")"
-          printf '%s\n' "${err}"
-
-          # Distinguish credential failures from identifier failures. Cascading
-          # blindly would report "wrong reviewer name" when the real cause is an
-          # expired PAT — the most likely future failure, since fine-grained
-          # PATs cannot be non-expiring.
-          case "${err}" in
-            *"HTTP 401"*|*"Bad credentials"*|*"HTTP 403"*)
-              echo "::error::COPILOT_REVIEW_PAT was rejected (401/403). The token is expired, revoked, or missing Pull requests: read/write. This is NOT a reviewer-identifier problem."
-              exit 1
-              ;;
-            *"HTTP 404"*)
-              echo "::error::404 on ${REPO}. The PAT cannot see this repository — check Resource owner = QuasarApps and that the token's repository access includes this repo."
-              exit 1
-              ;;
-          esac
-
-          # Anything else (typically 422) means the request itself was rejected:
-          # the reviewer identifier may have drifted, or Copilot code review is
-          # not enabled for this repo. Retry via the CLI, whose documented
-          # spelling for this reviewer is `@copilot` (gh >= 2.88.0).
-          echo "Credentials look fine; retrying with the gh CLI spelling (@copilot)."
-          gh pr edit "${PR}" --repo "${REPO}" --add-reviewer '@copilot'
+  request:
+    uses: QuasarApps/.github/.github/workflows/copilot-review.yml@main
+    # Named rather than `inherit`: inherit hands the called workflow every
+    # secret this repo has, which is more than it needs and more than would
+    # be obvious to whoever reads this file next.
+    secrets:
+      COPILOT_REVIEW_PAT: ${{ secrets.COPILOT_REVIEW_PAT }}
