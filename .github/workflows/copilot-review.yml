@@ -1,0 +1,62 @@
+# Requests a GitHub Copilot code review on PRs raised by Quasar-Apps-Agent,
+# authenticating as Quasar-Apps (via the COPILOT_REVIEW_PAT secret) so the
+# request — and the premium requests it consumes — are attributed to that
+# account's Copilot subscription. The agent account has no Copilot
+# entitlement of its own, which is why the automatic-review ruleset never
+# fires on its PRs.
+#
+# Deliberately NOT triggered on `synchronize`: each Copilot review costs 13
+# premium requests, so re-reviews after new pushes stay a judgement call
+# (the agent's explicit-request rule) instead of firing on every commit.
+# `reopened` is included partly as a manual re-trigger path: close + reopen
+# a PR to request again.
+name: Request Copilot review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  request-copilot-review:
+    name: Request review as Quasar-Apps
+    # Only agent-authored PRs need this. PRs raised by an account with its
+    # own Copilot subscription get their review through the normal path.
+    if: github.event.pull_request.user.login == 'Quasar-Apps-Agent' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request Copilot code review
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_REVIEW_PAT }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -u
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::COPILOT_REVIEW_PAT is not set. Add a fine-grained PAT for Quasar-Apps (Pull requests: read/write on this repo) as an Actions secret named COPILOT_REVIEW_PAT."
+            exit 1
+          fi
+
+          echo "Requesting Copilot review on ${REPO}#${PR} as the PAT owner."
+
+          # Documented identifier for Copilot code review via the REST API.
+          if gh api --silent --method POST \
+               -H "Accept: application/vnd.github+json" \
+               "/repos/${REPO}/pulls/${PR}/requested_reviewers" \
+               -f 'reviewers[]=copilot-pull-request-reviewer[bot]'; then
+            echo "Requested via REST (copilot-pull-request-reviewer[bot])."
+            exit 0
+          fi
+
+          echo "REST request with the bot login failed; retrying with the short login."
+          if gh api --silent --method POST \
+               -H "Accept: application/vnd.github+json" \
+               "/repos/${REPO}/pulls/${PR}/requested_reviewers" \
+               -f 'reviewers[]=Copilot'; then
+            echo "Requested via REST (Copilot)."
+            exit 0
+          fi
+
+          echo "REST failed for both identifiers; falling back to gh pr edit."
+          gh pr edit "${PR}" --repo "${REPO}" --add-reviewer 'copilot-pull-request-reviewer[bot]'
